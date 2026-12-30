@@ -1,10 +1,10 @@
 """Training-only domain & illumination augmentations for metdist.
 
-  * BackgroundSwap: lighting-consistent background replacement with feathered crop
-    edges (day donors for day scenes, night donors for n_video scenes), breaking
-    scene-identity memorisation without harsh rectangular paste artifacts.
-  * NightLowLightAug: nonlinear gamma darkening + sensor noise + light motion blur
-    so the distance branch learns nighttime-robust cues across all anchors.
+* BackgroundSwap: lighting-consistent background replacement with feathered crop
+edges (day donors for day scenes, night donors for n_video scenes), breaking
+scene-identity memorization without harsh rectangular paste artifacts.
+* NightLowLightAug: nonlinear gamma darkening + sensor noise + light motion blur
+so the distance branch learns nighttime-robust cues across all anchors.
 """
 
 from __future__ import annotations
@@ -72,8 +72,10 @@ class BackgroundSwap:
 
         cur_file = str(labels.get("im_file", ""))
         is_night = Path(cur_file).stem.startswith("n_video")
-        pool = self.night_files if (is_night and len(self.night_files) > 1) else (
-            self.day_files if self.day_files else list(self.ds.im_files)
+        pool = (
+            self.night_files
+            if (is_night and len(self.night_files) > 1)
+            else (self.day_files if self.day_files else list(self.ds.im_files))
         )
         if not pool:
             return labels
@@ -90,7 +92,7 @@ class BackgroundSwap:
 
         new_img = cv2.resize(donor, (W, H), interpolation=cv2.INTER_LINEAR)
         for i in cand:
-            bx1, by1, bx2, by2 = [int(round(v)) for v in px[i]]
+            bx1, by1, bx2, by2 = [round(v) for v in px[i]]
             bx1, by1 = max(0, bx1), max(0, by1)
             bx2, by2 = min(W, bx2), min(H, by2)
             bw_p, bh_p = bx2 - bx1, by2 - by1
@@ -135,7 +137,9 @@ class NightLowLightAug:
         if float(out.mean()) > 38.0:
             gamma = random.uniform(1.25, 2.05)
             gain = random.uniform(0.65, 0.95)
-            lut = np.clip(((np.arange(256, dtype=np.float32) / 255.0) ** gamma) * (255.0 * gain), 0, 255).astype(np.uint8)
+            lut = np.clip(((np.arange(256, dtype=np.float32) / 255.0) ** gamma) * (255.0 * gain), 0, 255).astype(
+                np.uint8
+            )
             out = cv2.LUT(out, lut)
 
         sigma = random.uniform(2.5, 8.5)
@@ -175,7 +179,9 @@ class MildGlareLightAug:
             # Mild global exposure / gamma / contrast shift
             gamma = random.uniform(0.75, 1.30)
             alpha = random.uniform(0.88, 1.15)
-            lut = np.clip(((np.arange(256, dtype=np.float32) / 255.0) ** gamma) * (255.0 * alpha), 0, 255).astype(np.uint8)
+            lut = np.clip(((np.arange(256, dtype=np.float32) / 255.0) ** gamma) * (255.0 * alpha), 0, 255).astype(
+                np.uint8
+            )
             labels["img"] = cv2.LUT(img, lut)
         else:
             out = img.astype(np.float32)
@@ -209,8 +215,8 @@ class MildGlareLightAug:
 class BgPillarGlareAug:
     """Background-only aggressive angle/position + afternoon strong sunlight/glare aug.
 
-    Triggers ONLY on empty-label surround background frames (`surround_bg_*.png`) so
-    positive person boxes and metric distance labels are never corrupted.
+    Triggers ONLY on empty-label surround background frames (`surround_bg_*.png`) so positive person boxes and metric
+    distance labels are never corrupted.
     """
 
     def __init__(self, p: float = 0.90):
@@ -284,7 +290,9 @@ class BgPillarGlareAug:
                     sx = random.uniform(0.03, 0.10) * w
                     sy = random.uniform(0.25, 0.55) * h
                     peak = random.uniform(90.0, 175.0)
-                    streak = np.exp(-((xx - cx) ** 2) / (2.0 * sx * sx) - ((yy - cy) ** 2) / (2.0 * sy * sy)).astype(np.float32)
+                    streak = np.exp(-((xx - cx) ** 2) / (2.0 * sx * sx) - ((yy - cy) ** 2) / (2.0 * sy * sy)).astype(
+                        np.float32
+                    )
                     tint = np.array(
                         [random.uniform(0.78, 0.95), random.uniform(0.91, 1.0), 1.0],
                         dtype=np.float32,
@@ -297,7 +305,7 @@ class BgPillarGlareAug:
                     if random.random() < 0.5:
                         t = 1.0 - t
                     mul = (shade_mul + (1.0 - shade_mul) * t)[None, :, None]
-                    add = (sun_add * (t ** 1.4))[None, :, None]
+                    add = (sun_add * (t**1.4))[None, :, None]
                     tint = np.array(
                         [random.uniform(0.80, 0.95), random.uniform(0.92, 1.0), 1.0],
                         dtype=np.float32,
@@ -309,7 +317,7 @@ class BgPillarGlareAug:
                 gamma = random.uniform(0.55, 1.48)
                 alpha = random.uniform(0.78, 1.32)
                 f = np.clip(f / 255.0, 0.0, 1.0)
-                f = (f ** gamma) * (255.0 * alpha)
+                f = (f**gamma) * (255.0 * alpha)
                 if random.random() < 0.40:
                     desat = random.uniform(0.15, 0.35)
                     gray = (0.114 * f[:, :, 0] + 0.587 * f[:, :, 1] + 0.299 * f[:, :, 2])[:, :, None]
@@ -324,16 +332,17 @@ class BgPillarGlareAug:
 class PillarCutPasteAug:
     """Cross-background blue-pillar Cut-Paste augmentation with shell-remount drift.
 
-    Pastes train-only RGBA blue-pillar cutouts onto non-`surround_bg_` images at
-    randomized position/angle/scale/lighting/glare while strictly enforcing a GT
-    collision guard (max IoA_gt <= 0.08) so person/bag labels & distances are never
-    corrupted.
+    Pastes train-only RGBA blue-pillar cutouts onto non-`surround_bg_` images at randomized
+    position/angle/scale/lighting/glare while strictly enforcing a GT collision guard (max IoA_gt <= 0.08) so person/bag
+    labels & distances are never corrupted.
     """
 
     def __init__(self, p: float = 0.25, template_dir: str = "", max_ioa_gt: float = 0.08):
         self.p = float(p)
         self.max_ioa_gt = float(max_ioa_gt)
-        default_dir = Path("/home/kang/workspace/projects/yolo-depth/ultralytics-depth/hzh_workspace/datasets/pillar_templates_v8")
+        default_dir = Path(
+            "/home/kang/workspace/projects/yolo-depth/ultralytics-depth/hzh_workspace/datasets/pillar_templates_v8"
+        )
         self.template_dir = Path(template_dir) if template_dir else default_dir
         self._templates = None  # lazy load per DataLoader worker
 
@@ -386,7 +395,9 @@ class PillarCutPasteAug:
         area = np.maximum(1e-6, (gt_xyxy[:, 2] - gt_xyxy[:, 0]) * (gt_xyxy[:, 3] - gt_xyxy[:, 1]))
         return float((inter / area).max())
 
-    def _paste_one(self, canvas: np.ndarray, gt_xyxy: np.ndarray, kind: str, orig_side: str, bgra: np.ndarray, force_side=None) -> bool:
+    def _paste_one(
+        self, canvas: np.ndarray, gt_xyxy: np.ndarray, kind: str, orig_side: str, bgra: np.ndarray, force_side=None
+    ) -> bool:
         h, w = canvas.shape[:2]
         # Templates were extracted at 720p (height=720)
         rel_h = bgra.shape[0] / 720.0
@@ -401,35 +412,37 @@ class PillarCutPasteAug:
 
             # Shell-remount scale drift: 0.65..1.35x relative to native frame height
             sc = random.uniform(0.65, 1.35)
-            tw = max(8, int(round(rel_w * h * sc)))
-            th = max(12, int(round(rel_h * h * sc)))
+            tw = max(8, round(rel_w * h * sc))
+            th = max(12, round(rel_h * h * sc))
             # Keep aspect cleanly and prevent absurdly large canvas allocation
             if th > int(h * 1.45):
                 fit = (h * 1.45) / th
-                tw, th = max(8, int(round(tw * fit))), int(round(th * fit))
+                tw, th = max(8, round(tw * fit)), round(th * fit)
             rz = cv2.resize(t, (tw, th), interpolation=cv2.INTER_LINEAR)
 
             # Shell-remount rotation drift: +-25 deg with transparent border
             angle = random.uniform(-25.0, 25.0)
             M = cv2.getRotationMatrix2D((tw * 0.5, th * 0.5), angle, 1.0)
-            rot = cv2.warpAffine(rz, M, (tw, th), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT, borderValue=(0, 0, 0, 0))
+            rot = cv2.warpAffine(
+                rz, M, (tw, th), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT, borderValue=(0, 0, 0, 0)
+            )
 
             # Placement with shell-remount translation drift
             if kind == "edge":
                 # Keep flush near outer border with +-0.08*w drift
                 if side == "left":
-                    x0 = int(round(random.uniform(-0.08 * w, 0.08 * w)))
+                    x0 = round(random.uniform(-0.08 * w, 0.08 * w))
                 else:
-                    x0 = int(round(w - tw + random.uniform(-0.08 * w, 0.08 * w)))
-                y0 = int(round((h - th) * 0.5 + random.uniform(-0.15 * h, 0.15 * h)))
+                    x0 = round(w - tw + random.uniform(-0.08 * w, 0.08 * w))
+                y0 = round((h - th) * 0.5 + random.uniform(-0.15 * h, 0.15 * h))
             else:
                 # Inner mast: allow broad lateral drift (0.02..0.32*w or 0.68..0.98*w center)
                 if side == "left":
                     cx = random.uniform(0.02 * w, 0.32 * w)
                 else:
                     cx = random.uniform(0.68 * w, 0.98 * w)
-                x0 = int(round(cx - tw * 0.5))
-                y0 = int(round(h * 0.52 - th * 0.5 + random.uniform(-0.15 * h, 0.15 * h)))
+                x0 = round(cx - tw * 0.5)
+                y0 = round(h * 0.52 - th * 0.5 + random.uniform(-0.15 * h, 0.15 * h))
 
             # Compute clipped intersection with canvas
             cx0, cy0 = max(0, x0), max(0, y0)
@@ -455,7 +468,9 @@ class PillarCutPasteAug:
             gamma = random.uniform(0.60, 1.55)
             gain = random.uniform(0.55, 1.35)
             rgb = np.clip((rgb / 255.0) ** gamma * (255.0 * gain), 0.0, 255.0)
-            tint = np.array([random.uniform(0.85, 1.12), random.uniform(0.88, 1.10), random.uniform(0.85, 1.15)], dtype=np.float32)
+            tint = np.array(
+                [random.uniform(0.85, 1.12), random.uniform(0.88, 1.10), random.uniform(0.85, 1.15)], dtype=np.float32
+            )
             rgb *= tint.reshape(1, 1, 3)
             # 2) 50% chance localized strong sunlight glare/washout OR backlit darkening
             if random.random() < 0.50:
