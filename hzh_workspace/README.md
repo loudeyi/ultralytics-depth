@@ -46,12 +46,13 @@
 REPO=/home/kang/workspace/projects/yolo-depth/ultralytics-depth
 W=$REPO/hzh_workspace
 PYTHONPATH="$W/depth_teachers_bench/scripts:$W/tools/eval:$W/libs:$REPO" \
-YOLO_CONFIG_DIR="$W/env/cfg" \
-CUDA_VISIBLE_DEVICES=1 /home/kang/miniforge3/envs/yolo/bin/python \
+  YOLO_CONFIG_DIR="$W/env/cfg" \
+  CUDA_VISIBLE_DEVICES=1 /home/kang/miniforge3/envs/yolo/bin/python \
   "$W/depth_teachers_bench/scripts/build_v312_farft_v3_labels.py"
 ```
 
 策略（以 `runs/metdist_joint_metric_ft/weights/best.pt` 即原 3.1.2 基线预测 `d_312` 作为近场锚点，结合三教师融合 `d_t3`）：
+
 - **近场保持（`d_t3 <= 4.5m`）**：保留 3.1.2 基线 `d_312`，防止近距离出现负向漂移或过保守/过激进突变。
 - **远场渐进融合（`4.5m < d_t3 <= 7.0m`）**：按 `ramp = clip((d_t3 - 4.5) / 2.5, 0, 1)` 线性增大融合权重（`plant1` 最大权重 `alpha_max = 0.90`、抬升上限 `3.5m`；其余场景 `alpha_max = 0.85`、抬升上限 `3.2m`，总体封顶 `9.5m`）。
 - **特殊子集约束**：`m_video` / `n_video` 在 `d_t3 > 5.0m` 且 `d_312 < 6.0m` 时仅保守上拉（`min(0.7*d_312 + 0.3*d_t3, d_312 + 0.5)`）；`hook`（人工标定目标）直接使用 `d_t3`。
@@ -60,6 +61,7 @@ CUDA_VISIBLE_DEVICES=1 /home/kang/miniforge3/envs/yolo/bin/python \
 ### Step 3：冻结检测头 + 距离塔热启动微调（复用 `train_metdist.sh`）
 
 配方：`configs/metdist_v312_farft_v3.yaml`
+
 - 热启动底模：`det_weights: runs/metdist_joint_metric_ft/weights/best.pt`、`keep_dist: 1`（保留并热启动原有距离塔）
 - 纯距离微调：`dist_only_ft: 1`、`backbone_lr_scale: 0.0`、`freeze_bn: 1`、`dist_person_only: 1`
 - 关闭易引发近场分布漂移的增强：`dist_coord: 0`、`scale_sync: 0`、`bgswap: 0.0`、`scale: 0.0`、`translate: 0.0`
@@ -89,6 +91,7 @@ bash "$W/train_metdist.sh" stop
 ```
 
 其他保留配置说明：
+
 - `configs/metdist_joint_metric_ft.yaml`：3.1.2 检测 + 距离联合训练基线配方（当前 v5 的 `det_weights` 来源）。
 - `configs/metdist_v312frozen_t3cons_unbiased_bg.yaml`：3.1.8 三教师一致性标签 + `keep_dist: 0` 从零重训距离塔（含 `dist_coord/scale_sync/bgswap`）对照配方。
 - `configs/metdist_v312frozen_da3m_bal_bg.yaml`：DA3M 单教师冻结检测头对照配方。
@@ -154,14 +157,14 @@ hzh_workspace/
 
 ## 3. 保留模型与实验产物对照表
 
-| 板端 / 版本角色 | `models/` 交付目录 | `runs/` 训练目录 | `logs/` 日志 | 说明 |
-|---|---|---|---|---|
-| **v6 (`DistFPN`, 推荐)** | `models/metdist_v6_distfpn/`（`metdist_v6_distfpn_split_b1_3576_{int8,fp16}.rknn`） | `runs/metdist_v6_distfpn/` | — | 冻结 v3.1.2 检测底模 + `DetectDistV3 (C=64)` + `labels_dist_t3soft` + 跨层重叠尺度监督（`plant2 MAE=0.457m`） |
-| **v5（当前板端 3.1.7 / 原 3.1.9 候选）** | `models/metdist_v5_12_02/`（`metdist_v5_split_b1_3576_{int8,fp16}.rknn`） | `runs/metdist_v312_farft_v3/` | `logs/v312_farft_v3_run.log` | 3.1.2 近场锚定 + 4.5~7.0m 远场渐进融合 + `keep_dist: 1` 热启动微调（当前最优交付） |
-| **3.1.8 对照** | `models/metdist_v312frozen_t3cons_unbiased_bg_12_01/` | `runs/metdist_v312frozen_t3cons_unbiased_bg/` | `logs/v312frozen_t3cons_unbiased_bg_fg.log` | 三教师全量标签 + `keep_dist: 0` 距离塔从零重训 |
-| **DA3M 单教师对照** | `models/metdist_v312frozen_da3m_bal_bg_11_26/` | `runs/metdist_v312frozen_da3m_bal_bg/` | `logs/v312frozen_da3m_bal_bg.log` | DA3M 单教师冻结检测头对照 |
-| **3.1.2 基线锚点** | `models/metdist_ft_11_19/` | `runs/metdist_joint_metric_ft/` | `logs/ft_20261119-103347.log` | 检测 + 距离联合微调基线（v5 热启动底模与近场锚点） |
-| **早期联合参考** | — | `runs/detdist_pf_v2_asym3/` | `logs/asym3_20261117-093939.log` | 早期非对称训练历史参考 |
+| 板端 / 版本角色                          | `models/` 交付目录                                                                  | `runs/` 训练目录                              | `logs/` 日志                                | 说明                                                                                                          |
+| ---------------------------------------- | ----------------------------------------------------------------------------------- | --------------------------------------------- | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| **v6 (`DistFPN`, 推荐)**                 | `models/metdist_v6_distfpn/`（`metdist_v6_distfpn_split_b1_3576_{int8,fp16}.rknn`） | `runs/metdist_v6_distfpn/`                    | —                                           | 冻结 v3.1.2 检测底模 + `DetectDistV3 (C=64)` + `labels_dist_t3soft` + 跨层重叠尺度监督（`plant2 MAE=0.457m`） |
+| **v5（当前板端 3.1.7 / 原 3.1.9 候选）** | `models/metdist_v5_12_02/`（`metdist_v5_split_b1_3576_{int8,fp16}.rknn`）           | `runs/metdist_v312_farft_v3/`                 | `logs/v312_farft_v3_run.log`                | 3.1.2 近场锚定 + 4.5~7.0m 远场渐进融合 + `keep_dist: 1` 热启动微调（当前最优交付）                            |
+| **3.1.8 对照**                           | `models/metdist_v312frozen_t3cons_unbiased_bg_12_01/`                               | `runs/metdist_v312frozen_t3cons_unbiased_bg/` | `logs/v312frozen_t3cons_unbiased_bg_fg.log` | 三教师全量标签 + `keep_dist: 0` 距离塔从零重训                                                                |
+| **DA3M 单教师对照**                      | `models/metdist_v312frozen_da3m_bal_bg_11_26/`                                      | `runs/metdist_v312frozen_da3m_bal_bg/`        | `logs/v312frozen_da3m_bal_bg.log`           | DA3M 单教师冻结检测头对照                                                                                     |
+| **3.1.2 基线锚点**                       | `models/metdist_ft_11_19/`                                                          | `runs/metdist_joint_metric_ft/`               | `logs/ft_20261119-103347.log`               | 检测 + 距离联合微调基线（v5 热启动底模与近场锚点）                                                            |
+| **早期联合参考**                         | —                                                                                   | `runs/detdist_pf_v2_asym3/`                   | `logs/asym3_20261117-093939.log`            | 早期非对称训练历史参考                                                                                        |
 
 ---
 

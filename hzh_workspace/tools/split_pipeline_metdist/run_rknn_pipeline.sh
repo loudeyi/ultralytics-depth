@@ -9,7 +9,8 @@ D="$(cd "$(dirname "$0")" && pwd)"
 
 [ -f "$D/pipeline.env" ] && . "$D/pipeline.env"
 
-PT=${PT:-runs/dist_pf_all/weights/best.pt}; PT=${PT/#\~/$HOME}
+PT=${PT:-runs/dist_pf_all/weights/best.pt}
+PT=${PT/#\~/$HOME}
 OUT=${OUT:-models/split_pf_11_11_3576}
 PLATFORM=${PLATFORM:-rk3576}
 BATCH=${BATCH:-1}
@@ -20,28 +21,58 @@ CHECK_NUM=${CHECK_NUM:-40}
 
 while [ $# -gt 0 ]; do
   case "$1" in
-    --platform) PLATFORM=$2; shift 2;;
-    --batch)    BATCH=$2; shift 2;;
-    --imgsz)    IMGSZ=$2; shift 2;;
-    --out)      OUT=$2; shift 2;;
-    --pt)       PT=$2; shift 2;;
-    --print)    PRINT=1; shift;;
-    -*)         echo "unknown: $1" >&2; exit 1;;
-    *)          PT=$1; shift;;
+    --platform)
+      PLATFORM=$2
+      shift 2
+      ;;
+    --batch)
+      BATCH=$2
+      shift 2
+      ;;
+    --imgsz)
+      IMGSZ=$2
+      shift 2
+      ;;
+    --out)
+      OUT=$2
+      shift 2
+      ;;
+    --pt)
+      PT=$2
+      shift 2
+      ;;
+    --print)
+      PRINT=1
+      shift
+      ;;
+    -*)
+      echo "unknown: $1" >&2
+      exit 1
+      ;;
+    *)
+      PT=$1
+      shift
+      ;;
   esac
 done
 
 [[ "$PT" = /* ]] || PT=$WS/$PT
 [[ "$OUT" = /* ]] || OUT=$WS/$OUT
-[[ "$PLATFORM" == rk* ]] || { echo "PLATFORM must be rk3588/rk3576, got: $PLATFORM" >&2; exit 1; }
-[ -f "$PT" ] || { echo "no checkpoint: $PT" >&2; exit 1; }
+[[ "$PLATFORM" == rk* ]] || {
+  echo "PLATFORM must be rk3588/rk3576, got: $PLATFORM" >&2
+  exit 1
+}
+[ -f "$PT" ] || {
+  echo "no checkpoint: $PT" >&2
+  exit 1
+}
 
 RUN_DIR=$(dirname "$(dirname "$PT")")
 [ "$(basename "$(dirname "$PT")")" = "weights" ] || RUN_DIR=$(dirname "$PT")
 NAME=$(basename "$RUN_DIR")
 
 if [ "${IMGSZ:-auto}" = "auto" ]; then
-  IMGSZ=$(awk '/^imgsz:/{sub(/^imgsz:[[:space:]]*/,""); gsub(/[][ ]/,""); gsub(/,/,"x"); print}' "$RUN_DIR/args.yaml" 2>/dev/null || true)
+  IMGSZ=$(awk '/^imgsz:/{sub(/^imgsz:[[:space:]]*/,""); gsub(/[][ ]/,""); gsub(/,/,"x"); print}' "$RUN_DIR/args.yaml" 2> /dev/null || true)
   IMGSZ=${IMGSZ:-640}
 fi
 
@@ -66,7 +97,7 @@ echo "== 2/4 fp16  ($PLATFORM)"
 
 echo "== 3/4 int8  ($PLATFORM, $CALIB_NUM calib imgs)"
 "$RKNN_PY" "$D/convert_rknn.py" "$ONNX" "$INT8" --platform "$PLATFORM" \
-    --dataset "$CALIB_DIR" --num "$CALIB_NUM" --check "$CHECK_NUM" --val "$VAL_DIR"
+  --dataset "$CALIB_DIR" --num "$CALIB_NUM" --check "$CHECK_NUM" --val "$VAL_DIR"
 
 echo "== 4/4 preview"
 mkdir -p "$OUT/preview_src"
