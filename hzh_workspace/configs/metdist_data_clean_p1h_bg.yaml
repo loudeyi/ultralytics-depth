@@ -1,0 +1,8 @@
+# Derivative of PF_view_11.18_clean_p1h with 193x2=386 surround background hard-negative train images (val untouched)
+path: /home/kang/workspace/projects/yolo-depth/ultralytics-depth/hzh_workspace/datasets/PF_view_11.18_clean_p1h_bg
+train: images/train
+val: images/val
+names:
+  0: person
+  1: Fertilizer bag
+nc: 2

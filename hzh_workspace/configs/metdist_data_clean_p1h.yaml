@@ -1,0 +1,8 @@
+# Clean dataset mirror: cls!=0 masked to -1, output_fpv -1, plant1(22) + hook(15) manual GT x8, ZERO plant2
+path: /home/kang/workspace/projects/yolo-depth/ultralytics-depth/hzh_workspace/datasets/PF_view_11.18_clean_p1h
+train: images/train
+val: images/val
+names:
+  0: person
+  1: Fertilizer bag
+nc: 2

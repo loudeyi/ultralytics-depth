@@ -1,0 +1,8 @@
+# Derivative of PF_view_11.18_clean_p1h_bg with +128x2=256 new front/rear surround background train images (val untouched, 0 overlap with bg_val80_v8)
+path: /home/kang/workspace/projects/yolo-depth/ultralytics-depth/hzh_workspace/datasets/PF_view_11.18_clean_p1h_bg401
+train: images/train
+val: images/val
+names:
+  0: person
+  1: Fertilizer bag
+nc: 2

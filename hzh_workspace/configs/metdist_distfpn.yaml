@@ -1,0 +1,56 @@
+name: metdist_v6_distfpn
+data: configs/metdist_data_clean_p1h.yaml
+labels_root: /home/kang/workspace/projects/yolo-depth/ultralytics-depth/hzh_workspace/datasets/PF_view_11.18_clean_p1h/labels_dist_t3soft
+det_weights: runs/metdist_joint_metric_ft/weights/best.pt
+depth_weights: ""
+
+# DetectDistV3 (DistFPN, C=64) architecture & frozen-det training
+arch: v3
+dist_mid: 64
+dist_coord: 1
+dist_box_geom: 1
+dist_dropout: 0.05
+keep_dist: 0
+dist_only_ft: 1
+backbone_lr_scale: 0.0
+freeze_bn: 1
+dist_person_only: 1
+
+# Overlapping multi-level + per-box supervision + variance & rank losses (unbiased)
+box_norm: 1
+interior_sup: 1
+dist_var_w: 0.60
+dist_rank: 0.30
+dist_lambda: 3.0
+dist_huber_delta: 0.15
+dist_tau: 0.50
+dist_near_weight: 1.2
+far_w: "1.0,2.5,3.0"
+dist_metric_w: 0.8
+dist_metric_delta: 0.3
+dist_metric_over: 1.0
+dist_metric_under: 1.0
+
+# Domain-aligned augmentations & balanced camera sampling
+scale_sync: 1
+shrink_min: 0.75
+bgswap: 0.30
+night_aug: 0.25
+bal_sampling: 1
+scale: 0.0
+translate: 0.0
+fliplr: 0.5
+erasing: 0.15
+
+# Optimization
+optimizer: AdamW
+lr0: 0.0015
+lrf: 0.02
+warmup_epochs: 3.0
+epochs: 45
+batch: 96
+workers: 4
+patience: 0
+save_period: 10
+cos_lr: true
+exist_ok: true

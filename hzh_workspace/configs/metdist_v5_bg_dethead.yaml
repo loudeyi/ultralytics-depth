@@ -1,0 +1,48 @@
+name: metdist_v5_bg_dethead
+data: configs/metdist_data_clean_p1h_bg.yaml
+labels_root: /home/kang/workspace/projects/yolo-depth/ultralytics-depth/hzh_workspace/datasets/PF_view_11.18_clean_p1h_bg/labels_dist_v312_farft_v3
+det_weights: runs/metdist_v312_farft_v3/weights/best.pt
+depth_weights: ""
+
+# Stage 1: freeze backbone/neck/dist, train detection head only (zero distance drift)
+keep_dist: 1
+det_head_only: 1
+dist_only_ft: 0
+freeze_bn: 1
+dist_lambda: 0.0
+dist_coord: 0
+
+# exp9 GT-masked hard-FP BCE loss (targets class 0 = person background FP)
+fp_neg_weight: 1.1
+fp_hard_weight: 1.2
+fp_hard_gamma: 2.0
+fp_person_bg_mult: 1.4
+
+# Mild lighting/glare aug + YOLO HSV (background images already carry partial glare)
+hsv_h: 0.015
+hsv_s: 0.7
+hsv_v: 0.50
+light_aug: 0.25
+night_aug: 0.0
+bgswap: 0.0
+scale_sync: 0
+scale: 0.0
+translate: 0.0
+fliplr: 0.5
+erasing: 0.20
+
+# Optimization
+cls: 1.4
+box: 7.5
+optimizer: SGD
+lr0: 0.0015
+lrf: 0.05
+warmup_epochs: 2.0
+epochs: 25
+cos_lr: true
+batch: 96
+workers: 4
+device: "0"
+patience: 0
+save_period: 10
+exist_ok: true
