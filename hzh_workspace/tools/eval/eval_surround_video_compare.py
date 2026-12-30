@@ -2,11 +2,11 @@
 """Full-frame 3-model comparison video & drift/flicker/false-positive benchmark
 for surround-view fisheye .h265 streams (v3.1.2 vs v3.1.4 vs DA3M latest).
 """
+
 import argparse
 import csv
 import glob
 import json
-import os
 import sys
 import time
 from pathlib import Path
@@ -17,7 +17,6 @@ import torch
 
 REPO = "/home/kang/workspace/projects/yolo-depth/ultralytics-depth"
 sys.path[:0] = [REPO + "/hzh_workspace/libs", REPO]
-import metdist  # noqa: E402  legacy detdist_v2 pickle aliases
 
 CANVAS = 640
 NAMES = {0: "person", 1: "bag"}
@@ -33,12 +32,10 @@ MODELS_SPEC = [
 def letterbox(im, size=CANVAS):
     h, w = im.shape[:2]
     r = min(size / w, size / h)
-    nw, nh = int(round(w * r)), int(round(h * r))
+    nw, nh = round(w * r), round(h * r)
     dw, dh = (size - nw) // 2, (size - nh) // 2
     out = cv2.resize(im, (nw, nh), interpolation=cv2.INTER_LINEAR)
-    out = cv2.copyMakeBorder(
-        out, dh, size - nh - dh, dw, size - nw - dw, cv2.BORDER_CONSTANT, value=(114, 114, 114)
-    )
+    out = cv2.copyMakeBorder(out, dh, size - nh - dh, dw, size - nw - dw, cv2.BORDER_CONSTANT, value=(114, 114, 114))
     return out, r, dw, dh
 
 
@@ -67,15 +64,13 @@ def class_aware_nms(boxes, scores, cls_arr, thr):
     return np.asarray(keep, dtype=np.int64)
 
 
-def head_dist(dist_b, feats, bx, pct=50.0, near_pct=20.0, level_sel="hyb",
-              hyb_tall=170.0, hyb_mid=80.0, near_max=5.0):
+def head_dist(dist_b, feats, bx, pct=50.0, near_pct=20.0, level_sel="hyb", hyb_tall=170.0, hyb_mid=80.0, near_max=5.0):
     per, off = [], 0
     for k, f in enumerate(feats):
         hh, ww = f.shape[2:]
-        st = 8 * (2 ** k)
+        st = 8 * (2**k)
         ys, xs = np.meshgrid((np.arange(hh) + 0.5) * st, (np.arange(ww) + 0.5) * st, indexing="ij")
-        v = dist_b[off:off + hh * ww][((xs >= bx[0]) & (xs <= bx[2]) &
-                                       (ys >= bx[1]) & (ys <= bx[3])).ravel()]
+        v = dist_b[off : off + hh * ww][((xs >= bx[0]) & (xs <= bx[2]) & (ys >= bx[1]) & (ys <= bx[3])).ravel()]
         per.append(v[np.isfinite(v) & (v > 0)])
         off += hh * ww
     if level_sel == "hyb":
@@ -114,12 +109,11 @@ def draw_panel(panel_bgr, cls_arr, conf_arr, xyxy_vis, dist_arr, tag, frame_idx,
 
     for c, cf, box, dm in zip(cls_arr, conf_arr, xyxy_vis, dist_arr):
         c = int(c)
-        x1, y1, x2, y2 = [int(round(v)) for v in box]
+        x1, y1, x2, y2 = [round(v) for v in box]
         if c == 0:
             p_cnt += 1
-            if np.isfinite(dm):
-                if min_d is None or dm < min_d:
-                    min_d = float(dm)
+            if np.isfinite(dm) and (min_d is None or dm < min_d):
+                min_d = float(dm)
             is_alert = np.isfinite(dm) and (dm < alert_thr)
             if is_alert:
                 has_alert = True
@@ -156,10 +150,7 @@ def filter_frame(det_tuple, conf_th):
 
 def compute_metrics(frames_by_model, conf_th, models_spec, alert_thr=4.5):
     n_frames = len(frames_by_model[models_spec[0][0]])
-    filt = {
-        tag: [filter_frame(t, conf_th) for t in frames_by_model[tag]]
-        for tag, _ in models_spec
-    }
+    filt = {tag: [filter_frame(t, conf_th) for t in frames_by_model[tag]] for tag, _ in models_spec}
 
     ref_tag = models_spec[0][0]
     p_has_312 = [bool(np.any(c == 0)) for c, _, _, _ in filt[ref_tag]]
@@ -184,16 +175,16 @@ def compute_metrics(frames_by_model, conf_th, models_spec, alert_thr=4.5):
         b_masks = [bool(np.any(c == 1)) if len(c) else False for c, _, _, _ in fl]
         alert_masks = []
         for c, _, _, dm in fl:
-            pm = (c == 0)
+            pm = c == 0
             if np.any(pm) and np.any(np.isfinite(dm[pm]) & (dm[pm] < alert_thr)):
                 alert_masks.append(True)
             else:
                 alert_masks.append(False)
 
         for i in range(n_frames):
-            c, cf, bx, dm = fl[i]
-            pm = (c == 0)
-            bm = (c == 1)
+            c, _cf, bx, dm = fl[i]
+            pm = c == 0
+            bm = c == 1
             np_i = int(pm.sum())
             nb_i = int(bm.sum())
             p_boxes += np_i
@@ -227,7 +218,7 @@ def compute_metrics(frames_by_model, conf_th, models_spec, alert_thr=4.5):
 
             if i > 0 and np_i > 0:
                 pc, _, pbx, pdm = fl[i - 1]
-                ppm = (pc == 0)
+                ppm = pc == 0
                 if np.any(ppm):
                     cur_bx = bx[pm]
                     cur_dm = dm[pm]
@@ -282,9 +273,20 @@ def rel_tag_from_path(raw_root: Path, vp: Path) -> str:
     return f"{prefix}_{stem}" if prefix else stem
 
 
-def process_video(vp: Path, raw_root: Path, out_root: Path, models: dict, models_spec: list, dev: str,
-                  batch_size: int, stride: int, render_conf: float, nms_iou: float,
-                  min_conf: float, limit_frames: int):
+def process_video(
+    vp: Path,
+    raw_root: Path,
+    out_root: Path,
+    models: dict,
+    models_spec: list,
+    dev: str,
+    batch_size: int,
+    stride: int,
+    render_conf: float,
+    nms_iou: float,
+    min_conf: float,
+    limit_frames: int,
+):
     t0 = time.time()
     rel_tag = rel_tag_from_path(raw_root, vp)
     session = vp.relative_to(raw_root).parts[0]
@@ -351,8 +353,15 @@ def process_video(vp: Path, raw_root: Path, out_root: Path, models: dict, models
                     for k in range(len(sc)):
                         bx = boxes[k]
                         dm_arr[k] = head_dist(
-                            dist[b], feats, bx, pct=50.0, near_pct=20.0,
-                            level_sel="hyb", hyb_tall=170.0, hyb_mid=80.0, near_max=5.0
+                            dist[b],
+                            feats,
+                            bx,
+                            pct=50.0,
+                            near_pct=20.0,
+                            level_sel="hyb",
+                            hyb_tall=170.0,
+                            hyb_mid=80.0,
+                            near_max=5.0,
                         )
                         x1 = np.clip((bx[0] - dw0) / r0 * sx, 0.0, panel_w)
                         y1 = np.clip((bx[1] - dh0) / r0 * sy, 0.0, panel_h)
@@ -402,7 +411,7 @@ def process_video(vp: Path, raw_root: Path, out_root: Path, models: dict, models
             continue
         if writer is None:
             H0, W0 = fr.shape[:2]
-            panel_h = int(round(H0 * (panel_w / float(W0))))
+            panel_h = round(H0 * (panel_w / float(W0)))
             if panel_h % 2 == 1:
                 panel_h += 1
             writer = cv2.VideoWriter(str(out_mp4), cv2.VideoWriter_fourcc(*"mp4v"), out_fps, (panel_w * 3, panel_h))
@@ -461,13 +470,26 @@ def summarize_outputs(out_root: Path, models_spec: list):
 
     csv_path = out_root / "summary.csv"
     fieldnames = [
-        "video", "session", "conf", "model", "n_frames",
-        "person_det_frames", "person_boxes", "person_flicker_boxes", "person_flicker_rate",
-        "person_alert_frames", "person_alert_flicker_frames",
-        "person_drift_mean_px640", "person_drift_p95_px640",
-        "person_dist_jump_mean_m", "person_dist_jump_p95_m",
-        "extra_person_frames_vs_312", "missed_person_frames_vs_312",
-        "bag_det_frames", "bag_boxes", "bag_flicker_boxes",
+        "video",
+        "session",
+        "conf",
+        "model",
+        "n_frames",
+        "person_det_frames",
+        "person_boxes",
+        "person_flicker_boxes",
+        "person_flicker_rate",
+        "person_alert_frames",
+        "person_alert_flicker_frames",
+        "person_drift_mean_px640",
+        "person_drift_p95_px640",
+        "person_dist_jump_mean_m",
+        "person_dist_jump_p95_m",
+        "extra_person_frames_vs_312",
+        "missed_person_frames_vs_312",
+        "bag_det_frames",
+        "bag_boxes",
+        "bag_flicker_boxes",
     ]
     with csv_path.open("w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=fieldnames)
@@ -487,7 +509,9 @@ def summarize_outputs(out_root: Path, models_spec: list):
 
     for ckey in ["0.45", "0.25", "0.55"]:
         md_lines.append(f"\n## 阈值 `conf >= {ckey}` 全局汇总（全部 {len(records)} 段视频）\n")
-        md_lines.append("| 模型 | 检出人帧数 | 人框总数 | 闪烁人框(占比) | `<4.5m` 告警帧(单帧闪报) | 中心漂移 mean/p95 (px@640) | 距离跳变 mean/p95 (m) | 相对3.1.2多检帧 | 相对3.1.2漏检帧 | 肥料袋框数(闪烁) |")
+        md_lines.append(
+            "| 模型 | 检出人帧数 | 人框总数 | 闪烁人框(占比) | `<4.5m` 告警帧(单帧闪报) | 中心漂移 mean/p95 (px@640) | 距离跳变 mean/p95 (m) | 相对3.1.2多检帧 | 相对3.1.2漏检帧 | 肥料袋框数(闪烁) |"
+        )
         md_lines.append("|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|")
         for tag, _ in models_spec:
             tot_f = sum(r["metrics_by_conf"][ckey][tag]["n_frames"] for r in records)
@@ -501,18 +525,28 @@ def summarize_outputs(out_root: Path, models_spec: list):
             bb = sum(r["metrics_by_conf"][ckey][tag]["bag_boxes"] for r in records)
             bfb = sum(r["metrics_by_conf"][ckey][tag]["bag_flicker_boxes"] for r in records)
             pairs = sum(r["metrics_by_conf"][ckey][tag]["person_matched_pairs"] for r in records)
-            w_drift = sum(r["metrics_by_conf"][ckey][tag]["person_drift_mean_px640"] * r["metrics_by_conf"][ckey][tag]["person_matched_pairs"] for r in records) / max(1, pairs)
+            w_drift = sum(
+                r["metrics_by_conf"][ckey][tag]["person_drift_mean_px640"]
+                * r["metrics_by_conf"][ckey][tag]["person_matched_pairs"]
+                for r in records
+            ) / max(1, pairs)
             p95_drift = max((r["metrics_by_conf"][ckey][tag]["person_drift_p95_px640"] for r in records), default=0.0)
-            w_djump = sum(r["metrics_by_conf"][ckey][tag]["person_dist_jump_mean_m"] * r["metrics_by_conf"][ckey][tag]["person_matched_pairs"] for r in records) / max(1, pairs)
+            w_djump = sum(
+                r["metrics_by_conf"][ckey][tag]["person_dist_jump_mean_m"]
+                * r["metrics_by_conf"][ckey][tag]["person_matched_pairs"]
+                for r in records
+            ) / max(1, pairs)
             p95_djump = max((r["metrics_by_conf"][ckey][tag]["person_dist_jump_p95_m"] for r in records), default=0.0)
             md_lines.append(
-                f"| `{tag}` | {pdf}/{tot_f} ({pdf/max(1,tot_f)*100:.1f}%) | {pb} | {pfb} ({pfb/max(1,pb)*100:.2f}%) | "
+                f"| `{tag}` | {pdf}/{tot_f} ({pdf / max(1, tot_f) * 100:.1f}%) | {pb} | {pfb} ({pfb / max(1, pb) * 100:.2f}%) | "
                 f"{paf} ({palf}) | {w_drift:.2f} / {p95_drift:.2f} | {w_djump:.3f} / {p95_djump:.3f} | "
                 f"{ex} | {ms} | {bb} ({bfb}) |"
             )
 
     md_lines.append("\n## 分视频明细 (`conf >= 0.45`)\n")
-    md_lines.append("| 视频 | 帧数 | 人检出帧 `312/314/da3` | 闪烁人框 `312/314/da3` | `<4.5m`告警帧 `312/314/da3` | 相对3.1.2多检帧 `314/da3` | 距离跳变mean(m) `312/314/da3` |")
+    md_lines.append(
+        "| 视频 | 帧数 | 人检出帧 `312/314/da3` | 闪烁人框 `312/314/da3` | `<4.5m`告警帧 `312/314/da3` | 相对3.1.2多检帧 `314/da3` | 距离跳变mean(m) `312/314/da3` |"
+    )
     md_lines.append("|---|---:|---|---|---|---|---|")
     for r in records:
         c = r["metrics_by_conf"]["0.45"]
@@ -583,9 +617,18 @@ def main():
 
     for vp in my_videos:
         process_video(
-            vp, raw_root, out_root, models, models_spec, args.device,
-            args.batch, args.stride, args.render_conf, args.nms_iou,
-            args.min_conf, args.limit_frames,
+            vp,
+            raw_root,
+            out_root,
+            models,
+            models_spec,
+            args.device,
+            args.batch,
+            args.stride,
+            args.render_conf,
+            args.nms_iou,
+            args.min_conf,
+            args.limit_frames,
         )
 
     if args.num_shards == 1:

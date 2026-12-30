@@ -1,4 +1,4 @@
-"""将固定 batch 的 split ONNX（export_onnx_split.py）转为 RKNN，可选 int8 量化，并做精度检查。
+r"""将固定 batch 的 split ONNX（export_onnx_split.py）转为 RKNN，可选 int8 量化，并做精度检查。.
 
 量化校准（仅 int8，不加 --fp 时）:
   - 源图目录默认: /mnt/data2/PFV_dataset/images/train（可用 --dataset 覆盖）
@@ -25,7 +25,7 @@ import onnx
 from rknn.api import RKNN
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from rknn_infer import IMG_EXTS, Runner, letterbox, postprocess, preprocess  # noqa: E402
+from rknn_infer import IMG_EXTS, Runner, letterbox, postprocess, preprocess
 
 
 def build_calibration(src: Path, num: int, batch: int, hw: tuple, work: Path) -> Path:
@@ -35,7 +35,12 @@ def build_calibration(src: Path, num: int, batch: int, hw: tuple, work: Path) ->
     files = sorted(f for f in src.iterdir() if f.suffix.lower() in IMG_EXTS)
     num = min(num, len(files)) // batch * batch
     meta = f"batch={batch} imgsz={hw[0]}x{hw[1]} num={num} src={src}"
-    if txt.exists() and stamp.exists() and stamp.read_text().strip() == meta and len(txt.read_text().split()) == num // batch:
+    if (
+        txt.exists()
+        and stamp.exists()
+        and stamp.read_text().strip() == meta
+        and len(txt.read_text().split()) == num // batch
+    ):
         print(f"calibration: reusing {txt} ({meta})")
         return txt
     picks = [files[int(i * len(files) / num)] for i in range(num)]
@@ -57,7 +62,7 @@ def iou_matrix(a: np.ndarray, b: np.ndarray) -> np.ndarray:
     lt = np.maximum(a[:, None, :2], b[None, :, :2])
     rb = np.minimum(a[:, None, 2:], b[None, :, 2:])
     inter = np.prod(np.clip(rb - lt, 0, None), 2)
-    area = lambda x: np.prod(x[:, 2:] - x[:, :2], 1)  # noqa: E731
+    area = lambda x: np.prod(x[:, 2:] - x[:, :2], 1)
     return inter / (area(a)[:, None] + area(b)[None] - inter + 1e-9)
 
 

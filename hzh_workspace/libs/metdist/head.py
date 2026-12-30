@@ -14,7 +14,7 @@ from __future__ import annotations
 import math
 
 import torch
-import torch.nn as nn
+from torch import nn
 
 from ultralytics.nn.modules.conv import Conv
 from ultralytics.nn.modules.head import Detect
@@ -25,7 +25,7 @@ _COORD_CACHE: dict = {}
 
 
 def logits_to_m(logits: torch.Tensor) -> torch.Tensor:
-    """Decode log-depth logits to metres, clamped to the label range."""
+    """Decode log-depth logits to meters, clamped to the label range."""
     return torch.exp(logits.clamp(LOG_MIN, LOG_MAX))
 
 
