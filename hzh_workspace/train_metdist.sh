@@ -3,7 +3,7 @@
 #   DETDIST_TAG=xxx ./train_detdist_v2.sh start --name xxx   # coexisting runs
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"   # .../ultralytics-depth
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)" # .../ultralytics-depth
 WS="$ROOT/hzh_workspace"
 PY=/home/kang/miniforge3/envs/yolo/bin/python
 ENTRY="$WS/tools/train/train_metdist.py"
@@ -22,21 +22,25 @@ cd "$WS"
 
 SUB=start
 case "${1:-}" in
-  start|status|tail|stop|foreground) SUB="$1"; shift ;;
+  start | status | tail | stop | foreground)
+    SUB="$1"
+    shift
+    ;;
   *) [ $# -gt 0 ] && SUB=start ;;
 esac
 
-running() { [ -f "$PIDFILE" ] && kill -0 "$(cat "$PIDFILE")" 2>/dev/null; }
+running() { [ -f "$PIDFILE" ] && kill -0 "$(cat "$PIDFILE")" 2> /dev/null; }
 
 case "$SUB" in
   start)
     if running; then
-      echo "already running: pid=$(cat "$PIDFILE")  (use 'stop' first)"; exit 1
+      echo "already running: pid=$(cat "$PIDFILE")  (use 'stop' first)"
+      exit 1
     fi
     TS="$(date +%Y%m%d-%H%M%S)"
     LOG="$LOGDIR/${TAG}_${TS}.log"
     setsid bash -c 'echo $$ > "$1"; shift; exec "$@"' _ "$PIDFILE" \
-      "$PY" "$ENTRY" "$@" >"$LOG" 2>&1 &
+      "$PY" "$ENTRY" "$@" > "$LOG" 2>&1 &
     sleep 2
     ln -sfn "$LOG" "$LATEST"
     if running; then
@@ -44,7 +48,9 @@ case "$SUB" in
       echo "log    : $LOG"
       echo "latest : $LATEST"
     else
-      echo "failed to start, last lines:"; tail -n 30 "$LOG"; exit 1
+      echo "failed to start, last lines:"
+      tail -n 30 "$LOG"
+      exit 1
     fi
     ;;
   foreground)
@@ -53,7 +59,10 @@ case "$SUB" in
     ;;
   status)
     if running; then echo "running pid=$(cat "$PIDFILE")"; else echo "not running"; fi
-    [ -f "$LATEST" ] && { echo "log: $(readlink -f "$LATEST")"; tail -n 5 "$(readlink -f "$LATEST")"; }
+    [ -f "$LATEST" ] && {
+      echo "log: $(readlink -f "$LATEST")"
+      tail -n 5 "$(readlink -f "$LATEST")"
+    }
     ;;
   tail)
     exec tail -n 50 -f "$(readlink -f "$LATEST")"
@@ -61,14 +70,19 @@ case "$SUB" in
   stop)
     if running; then
       PID="$(cat "$PIDFILE")"
-      kill "$PID" 2>/dev/null || true
-      for _ in $(seq 1 20); do kill -0 "$PID" 2>/dev/null || break; sleep 1; done
-      kill -9 "$PID" 2>/dev/null || true
+      kill "$PID" 2> /dev/null || true
+      for _ in $(seq 1 20); do
+        kill -0 "$PID" 2> /dev/null || break
+        sleep 1
+      done
+      kill -9 "$PID" 2> /dev/null || true
       echo "stopped pid=$PID"
     else
       echo "not running"
     fi
     ;;
   *)
-    echo "usage: $0 {start|foreground|status|tail|stop} [--key value ...]" >&2; exit 2 ;;
+    echo "usage: $0 {start|foreground|status|tail|stop} [--key value ...]" >&2
+    exit 2
+    ;;
 esac

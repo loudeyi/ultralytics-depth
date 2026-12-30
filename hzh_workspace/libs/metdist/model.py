@@ -4,11 +4,10 @@ from __future__ import annotations
 
 import os
 
-from ultralytics.nn.modules.head import Detect
-from ultralytics.nn.tasks import DetectionModel
-
 from metdist.head import DetectDistV2, DetectDistV3
 from metdist.loss import DistV2E2ELoss
+from ultralytics.nn.modules.head import Detect
+from ultralytics.nn.tasks import DetectionModel
 
 
 class DistV2Model(DetectionModel):
@@ -25,9 +24,7 @@ class DistV2Model(DetectionModel):
             mid = int(os.environ.get("DETDIST_V2_MID", "64"))
             use_box_geom = os.environ.get("DETDIST_V2_BOX_GEOM", "1") == "1"
             head.__class__ = DetectDistV3
-            head.add_distance_branch(
-                chs, mid=mid, dropout=dropout, use_coord=use_coord, use_box_geom=use_box_geom
-            )
+            head.add_distance_branch(chs, mid=mid, dropout=dropout, use_coord=use_coord, use_box_geom=use_box_geom)
         else:
             mid = int(os.environ.get("DETDIST_V2_MID", "32"))
             head.__class__ = DetectDistV2

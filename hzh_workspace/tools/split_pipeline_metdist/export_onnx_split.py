@@ -1,6 +1,6 @@
 """Export a detdepth / dist-plan-a .pt to ONNX (rknn_model_zoo YOLOv8 split layout).
 
-Two head flavours are supported, chosen automatically from the checkpoint:
+Two head flavors are supported, chosen automatically from the checkpoint:
 
 A) DetDepth (旧的检测+深度头, runs/detdepth_*)
    per level P3/P4/P5: box_p{3,4,5} (B,4,H,W), cls_p{3,4,5} (B,nc,H,W), score_sum_p{3,4,5}
@@ -10,7 +10,7 @@ B) DetectDist (detdist 距离回归头, runs/dist_pf_all)
    per level P3/P4/P5: box_p{3,4,5}, cls_p{3,4,5}, score_sum_p{3,4,5}
    then dist_p{3,4,5} (B,1,H_s,W_s) — **sigmoid(raw) * 15 = 米**，已按级归一化到 [0,15]
 
-Decode (both flavours): cx = (j + 0.5) * s, cy = (i + 0.5) * s;
+Decode (both flavors): cx = (j + 0.5) * s, cy = (i + 0.5) * s;
 x1, y1, x2, y2 = cx - l*s, cy - t*s, cx + r*s, cy + b*s.
 
 Usage:
@@ -28,21 +28,20 @@ import types
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-REPO = Path('/home/kang/workspace/projects/yolo-depth/ultralytics-depth')
-WS = REPO / 'hzh_workspace'
+REPO = Path("/home/kang/workspace/projects/yolo-depth/ultralytics-depth")
+WS = REPO / "hzh_workspace"
 sys.path[:0] = [
     str(HERE),
     str(REPO),
-    str(REPO / 'hck_workspace' / 'detdepth'),
-    str(WS / 'libs'),  # detdist.head.DetectDist（detdist 的 checkpoint pickle 需要它）
+    str(REPO / "hck_workspace" / "detdepth"),
+    str(WS / "libs"),  # detdist.head.DetectDist（detdist 的 checkpoint pickle 需要它）
 ]
 
-import metdist  # noqa: E402  legacy detdist_v2 pickle aliases
-import torch  # noqa: E402
+import torch
 
-from ultralytics import YOLO  # noqa: E402
-from ultralytics.nn.modules import Depth  # noqa: E402
-from ultralytics.utils.export.engine import torch2onnx  # noqa: E402
+from ultralytics import YOLO
+from ultralytics.nn.modules import Depth
+from ultralytics.utils.export.engine import torch2onnx
 
 LEVELS = ("p3", "p4", "p5")
 DETDIST_MAX_M = float(os.environ.get("DETDIST_MAX_M", "15.0"))  # 与训练侧 d_m = d_norm * max_dist 一致
@@ -68,7 +67,7 @@ def split_forward(self, x):
 
 
 def split_forward_dist(self, x):
-    """DetectDist forward: same 3 tensors per level, then one metric-distance map per level (metres)."""
+    """DetectDist forward: same 3 tensors per level, then one metric-distance map per level (meters)."""
     outs = []
     for i in range(self.nl):
         cls = self.cv3[i](x[i]).sigmoid()
@@ -78,8 +77,9 @@ def split_forward_dist(self, x):
 
 
 def split_forward_dist_v2(self, x):
-    """DetectDistV2 forward: towers output log-depth; decode exp(clamp(.)) to metres in-graph."""
+    """DetectDistV2 forward: towers output log-depth; decode exp(clamp(.)) to meters in-graph."""
     import math
+
     lo, hi = math.log(0.2), math.log(DETDIST_MAX_M)
     outs = []
     for i in range(self.nl):
@@ -98,8 +98,9 @@ def split_forward_dist_v2(self, x):
 
 
 def split_forward_dist_v3(self, x):
-    """DetectDistV3 forward: returns 3*(box, cls, score_sum) + DistFPN dist_p{3,4,5} in metres."""
+    """DetectDistV3 forward: returns 3*(box, cls, score_sum) + DistFPN dist_p{3,4,5} in meters."""
     import math
+
     lo, hi = math.log(0.2), math.log(DETDIST_MAX_M)
     outs = []
     box_maps = []
@@ -108,7 +109,9 @@ def split_forward_dist_v3(self, x):
         cls_i = self.cv3[i](x[i]).sigmoid()
         outs += [box_i, cls_i, cls_i.sum(1, keepdim=True).clamp(0, 1)]
         box_maps.append(box_i)
-    coord_bufs = [getattr(self, f"_export_coord_{i}") for i in range(self.nl)] if getattr(self, "dist_coord", False) else None
+    coord_bufs = (
+        [getattr(self, f"_export_coord_{i}") for i in range(self.nl)] if getattr(self, "dist_coord", False) else None
+    )
     dist_maps = self._dist_forward_maps(
         x,
         box_maps=box_maps if getattr(self, "dist_box_geom", False) else None,
@@ -127,7 +130,7 @@ def main(opt):
     head = model.model[-1]
     is_v3 = type(head).__name__ == "DetectDistV3"
     is_v2 = type(head).__name__ == "DetectDistV2"
-    has_dist = is_v3 or (hasattr(head, "dist") and len(getattr(head, "dist")) == len(LEVELS))
+    has_dist = is_v3 or (hasattr(head, "dist") and len(head.dist) == len(LEVELS))
     fn = split_forward_dist_v3 if is_v3 else (split_forward_dist_v2 if is_v2 else split_forward_dist)
     head.forward = types.MethodType(fn if has_dist else split_forward, head)
     if has_dist:
@@ -146,7 +149,7 @@ def main(opt):
     h, w = parse_imgsz(opt.imgsz)
     if (is_v2 or is_v3) and getattr(head, "dist_coord", False):
         for i in range(len(LEVELS)):
-            stride = 8 * (2 ** i)
+            stride = 8 * (2**i)
             hh, ww = h // stride, w // stride
             ys = torch.linspace(-1.0, 1.0, hh, dtype=torch.float32)
             xs = torch.linspace(-1.0, 1.0, ww, dtype=torch.float32)

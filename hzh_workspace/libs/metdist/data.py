@@ -10,8 +10,7 @@ import numpy as np
 import torch
 from PIL import Image
 
-from ultralytics.data.augment import Compose, Format, LetterBox, RandomFlip, RandomHSV
-from ultralytics.data.augment import RandomPerspective
+from ultralytics.data.augment import Compose, Format, LetterBox, RandomFlip, RandomHSV, RandomPerspective
 from ultralytics.data.dataset import YOLODataset
 from ultralytics.utils import LOGGER
 from ultralytics.utils.instance import Instances
@@ -174,7 +173,15 @@ class DistDataset(YOLODataset):
         if labels_root is None:
             raise ValueError("DistDataset requires labels_root (…/PF_11.9/labels_dist)")
         self.labels_root = Path(labels_root)
-        self.dist_stats = {"images": 0, "boxes": 0, "ignore": 0, "empty": 0, "degenerate": 0, "clipped": 0, "missing": 0}
+        self.dist_stats = {
+            "images": 0,
+            "boxes": 0,
+            "ignore": 0,
+            "empty": 0,
+            "degenerate": 0,
+            "clipped": 0,
+            "missing": 0,
+        }
         if not self.labels_root.is_dir():
             raise FileNotFoundError(f"labels_root not found: {self.labels_root}")
         super().__init__(*args, **kwargs)
@@ -347,7 +354,9 @@ class GenDataset(DistDataset):
                 if Path(f).stem.startswith(_BAL_PREFIXES):
                     balanced.append(f)
                     extra += 1
-            LOGGER.info(f"{self.prefix}camera-balanced oversampling: +{extra} samples ({len(files)} -> {len(balanced)})")
+            LOGGER.info(
+                f"{self.prefix}camera-balanced oversampling: +{extra} samples ({len(files)} -> {len(balanced)})"
+            )
             return balanced
         return files
 

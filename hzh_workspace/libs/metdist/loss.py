@@ -12,7 +12,6 @@ import torch
 import torch.nn.functional as F
 
 from metdist.head import LOG_MAX, LOG_MIN
-from ultralytics.utils import LOGGER
 from ultralytics.utils.loss import E2ELoss, v8DetectionLoss
 
 OWN_RX = re.compile(r"^(?:[mn]_)?(video\d+(_\d+min)?_frame_\d+|camera\d+-\d+_frame_\d+)$")
@@ -230,9 +229,9 @@ class DistV2DetectionLoss(DistDetectionLoss):
             padded = self._pad_dist(batch, bs, nmax)
             padded_w = self._pad_dist_w(batch, bs, nmax)
         if self.metric_own and "im_file" in batch:
-            own = torch.tensor(
-                [bool(OWN_RX.match(Path(f).stem)) for f in batch["im_file"]], device=padded.device
-            )[:, None]
+            own = torch.tensor([bool(OWN_RX.match(Path(f).stem)) for f in batch["im_file"]], device=padded.device)[
+                :, None
+            ]
             padded = torch.where(own, padded, torch.full_like(padded, -1.0))
             padded_w = torch.where(own, padded_w, torch.zeros_like(padded_w))
         return padded, padded_w
@@ -312,13 +311,17 @@ class DistV2DetectionLoss(DistDetectionLoss):
             return zero, None, None, None
 
         anc_xy = anchor_points * stride_tensor  # (A, 2)
-        anc_st = stride_tensor[:, 0]            # (A,)
+        anc_st = stride_tensor[:, 0]  # (A,)
         st_b = anc_st[None, :, None]
         bh_b = bh[:, None, :]
 
         # Overlapping scale bands so P4 sees 6-10m boxes (bh 45..80) and cross-boundary consistency holds
         w_p3 = torch.where(bh_b < 80.0, 1.0, torch.where(bh_b < 120.0, 0.65, 0.0))
-        w_p4 = torch.where((bh_b >= 80.0) & (bh_b < 150.0), 1.0, torch.where(((bh_b >= 45.0) & (bh_b < 80.0)) | ((bh_b >= 150.0) & (bh_b < 210.0)), 0.75, 0.0))
+        w_p4 = torch.where(
+            (bh_b >= 80.0) & (bh_b < 150.0),
+            1.0,
+            torch.where(((bh_b >= 45.0) & (bh_b < 80.0)) | ((bh_b >= 150.0) & (bh_b < 210.0)), 0.75, 0.0),
+        )
         w_p5 = torch.where(bh_b >= 150.0, 1.0, torch.where(bh_b >= 110.0, 0.65, 0.0))
         w_lvl_all = torch.where(st_b == 8.0, w_p3, torch.where(st_b == 16.0, w_p4, w_p5))
 
@@ -331,7 +334,9 @@ class DistV2DetectionLoss(DistDetectionLoss):
         )
         in_box = in_geom & (w_lvl_all > 0.0)
         gt_idx_grid = torch.arange(nmax, device=self.device)[None, None, :]
-        tal_match = fg_mask[:, :, None].bool() & (target_gt_idx[:, :, None].long() == gt_idx_grid) & valid_gt[:, None, :]
+        tal_match = (
+            fg_mask[:, :, None].bool() & (target_gt_idx[:, :, None].long() == gt_idx_grid) & valid_gt[:, None, :]
+        )
         no_interior = valid_gt & (in_box.sum(dim=1) == 0)
         sup_mask = in_box | (no_interior[:, None, :] & tal_match)
 
@@ -385,7 +390,9 @@ class DistV2DetectionLoss(DistDetectionLoss):
         cw_box = padded_w.view(-1)
         tm_box = tgt_box * 15.0
 
-        box_log_err = torch.zeros(bs * nmax, device=self.device).scatter_add_(0, flat_g, w_sp_norm * asym_near * huber_anc)
+        box_log_err = torch.zeros(bs * nmax, device=self.device).scatter_add_(
+            0, flat_g, w_sp_norm * asym_near * huber_anc
+        )
         if self.box_norm:
             w_box = torch.where(valid_box_flat, cw_box, 0.0)
             if self.dist_far_w != (1.0, 1.0, 1.0):
