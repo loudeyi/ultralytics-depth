@@ -1,12 +1,12 @@
 """detdist_v2 trainer: v1 data path + two-source warm start.
 
-  * dataset: detdist.data.DistDataset (unchanged), labels_root defaults to
-    <dataset_root>/labels_dist_own (coco/fpv distance masked to -1, detection
-    supervision intact);
-  * warm start: backbone (model.0..model.10) from a metric-depth checkpoint
-    (model_common/yolo26n-depth.pt), remaining matching weights from a
-    detection checkpoint (runs/detdist_pf_cal/weights/best.pt); the new
-    distance towers always start fresh. Both sources are optional.
+* dataset: detdist.data.DistDataset (unchanged), labels_root defaults to
+<dataset_root>/labels_dist_own (coco/fpv distance masked to -1, detection
+supervision intact);
+* warm start: backbone (model.0..model.10) from a metric-depth checkpoint
+(model_common/yolo26n-depth.pt), remaining matching weights from a
+detection checkpoint (runs/detdist_pf_cal/weights/best.pt); the new
+distance towers always start fresh. Both sources are optional.
 """
 
 from __future__ import annotations
@@ -16,16 +16,15 @@ from pathlib import Path
 
 import torch
 
+from metdist.data import GenDataset
+from metdist.model import DistV2Model
 from ultralytics.engine.trainer import RANK
 from ultralytics.models.yolo.detect import DetectionTrainer
 from ultralytics.utils import LOGGER, colorstr
 from ultralytics.utils.torch_utils import unwrap_model
 
-from metdist.data import GenDataset
-from metdist.model import DistV2Model
-
 DEFAULT_LABELS_ROOT = "/mnt/data2/hzh/PF_11.9/labels_dist_own"
-BACKBONE_IDS = range(0, 11)  # yaml layers 0..10
+BACKBONE_IDS = range(11)  # yaml layers 0..10
 
 
 def _is_backbone(key: str) -> bool:
@@ -111,7 +110,9 @@ class DistV2Trainer(DetectionTrainer):
             take = {
                 k: v
                 for k, v in csd.items()
-                if k in msd and msd[k].shape == v.shape and (keep_dist or ".dist." not in k)
+                if k in msd
+                and msd[k].shape == v.shape
+                and (keep_dist or ".dist." not in k)
                 and not (depth_loaded and _is_backbone(k))
             }
             msd.update(take)
@@ -133,12 +134,14 @@ class DistV2Trainer(DetectionTrainer):
         if metrics is None:
             return None, None
         metrics.pop("fitness", None)
-        if os.environ.get("DETDIST_V2_DET_HEAD_ONLY", "0") == "1" or os.environ.get("DETDIST_V2_CLS_HEAD_ONLY", "0") == "1" or float(os.environ.get("DETDIST_V2_LAMBDA", "3.0")) <= 0.0:
+        if (
+            os.environ.get("DETDIST_V2_DET_HEAD_ONLY", "0") == "1"
+            or os.environ.get("DETDIST_V2_CLS_HEAD_ONLY", "0") == "1"
+            or float(os.environ.get("DETDIST_V2_LAMBDA", "3.0")) <= 0.0
+        ):
             fitness = float(metrics.get("metrics/mAP50-95(B)", 0.0))
         else:
-            fitness = float(metrics.get("metrics/mAP50-95(B)", 0.0)) - 2.0 * float(
-                metrics.get("val/dist_loss", 0.0)
-            )
+            fitness = float(metrics.get("metrics/mAP50-95(B)", 0.0)) - 2.0 * float(metrics.get("val/dist_loss", 0.0))
         if self.best_fitness is None or self.best_fitness < fitness:
             self.best_fitness = fitness
         return metrics, fitness
@@ -187,10 +190,12 @@ class DistV2Trainer(DetectionTrainer):
             target = unwrap_model(model)
             head_idx = len(target.model) - 1
             head_prefix = f"model.{head_idx}."
+
             def _is_trainable(name: str) -> bool:
                 if cls_head_only:
                     return name.startswith(head_prefix) and ((".cv3." in name) or (".one2one_cv3." in name))
                 return name.startswith(head_prefix) and (".dist." not in name)
+
             trainable_names = []
             for k, p in target.named_parameters():
                 keep = _is_trainable(k)
@@ -198,8 +203,7 @@ class DistV2Trainer(DetectionTrainer):
                 if keep:
                     trainable_names.append(k)
             frozen_bn = [
-                m for n, m in target.named_modules()
-                if isinstance(m, torch.nn.BatchNorm2d) and not _is_trainable(n)
+                m for n, m in target.named_modules() if isinstance(m, torch.nn.BatchNorm2d) and not _is_trainable(n)
             ]
             for m in frozen_bn:
                 m.eval()
@@ -246,7 +250,9 @@ class DistV2Trainer(DetectionTrainer):
         if os.environ.get("DETDIST_V2_DIST_ONLY_FT", "0") == "1":
             bb_scale = 0.0
         if bb_scale >= 1.0:
-            return super().build_optimizer(model, name=name, lr=lr, momentum=momentum, decay=decay, iterations=iterations)
+            return super().build_optimizer(
+                model, name=name, lr=lr, momentum=momentum, decay=decay, iterations=iterations
+            )
 
         target = unwrap_model(model)
         if bb_scale <= 0.0:
@@ -322,7 +328,9 @@ class DistV2Trainer(DetectionTrainer):
             p.requires_grad = keep
             if keep:
                 trainable.append(name)
-        frozen_bn = [m for name, m in model.named_modules() if isinstance(m, torch.nn.BatchNorm2d) and ".dist." not in name]
+        frozen_bn = [
+            m for name, m in model.named_modules() if isinstance(m, torch.nn.BatchNorm2d) and ".dist." not in name
+        ]
         for m in frozen_bn:
             m.eval()
         # ultralytics calls model.train() every epoch, which would flip the

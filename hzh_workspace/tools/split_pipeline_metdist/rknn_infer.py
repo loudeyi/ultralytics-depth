@@ -1,8 +1,8 @@
 """Inference + post-processing for the split detdepth / dist-plan-a export (export_onnx_split.py).
 
-Supports both export flavours:
+Supports both export flavors:
   * 10 outputs (detdepth): 9 detection tensors + 1 depth map -> box depth = median of the depth map
-  * 12 outputs (detdist):   9 detection tensors + 3 metric distance maps (metres) -> box distance = median of
+  * 12 outputs (detdist):   9 detection tensors + 3 metric distance maps (meters) -> box distance = median of
                            the anchors of all three levels that fall inside the box
 
 Depends only on numpy + OpenCV, so it runs on the PC (.onnx via onnxruntime) and on the RK board (.rknn via
@@ -26,7 +26,7 @@ IMG_EXTS = {".jpg", ".jpeg", ".png", ".bmp"}
 
 
 def as_hw(size) -> tuple:
-    """Normalise an input size to (h, w): 640 -> (640, 640), "480x320" -> (480, 320), (480, 320) -> unchanged."""
+    """Normalize an input size to (h, w): 640 -> (640, 640), "480x320" -> (480, 320), (480, 320) -> unchanged."""
     if isinstance(size, (tuple, list)):
         return int(size[0]), int(size[1])
     parts = str(size).lower().replace(",", "x").replace(" ", "").split("x")
@@ -59,23 +59,26 @@ def preprocess(images: list, size, batch: int):
 
 
 def _warn_if_quantized(outs: list) -> None:
-    """int8/int8 量化模型的输出可能是整型（rknn 会把 dist_p* 的 output dtype 改成 int8）。
+    """int8/int8 量化模型的输出可能是整型（rknn 会把 dist_p* 的 output dtype 改成 int8）。.
 
     这种输出必须用运行时给的 zp/scale 反量化后才等于米；fp16 模型没有这个问题。
     """
     bad = [i for i, o in enumerate(outs) if np.asarray(o).dtype in (np.int8, np.uint8, np.int16)]
     if bad:
-        print(f"[warn] outputs {bad} are integer-typed (int8 quantization): dequantize with the runtime's "
-              f"zp/scale before using them as metres, or deploy the fp16 model")
+        print(
+            f"[warn] outputs {bad} are integer-typed (int8 quantization): dequantize with the runtime's "
+            f"zp/scale before using them as meters, or deploy the fp16 model"
+        )
 
 
-def postprocess(outs: list, metas: list, conf: float = 0.25, iou: float = 0.7, max_det: int = 300,
-                near_pct: float = 0.0) -> list:
+def postprocess(
+    outs: list, metas: list, conf: float = 0.25, iou: float = 0.7, max_det: int = 300, near_pct: float = 0.0
+) -> list:
     """Decode per-level box/cls/score_sum outputs, run class-aware NMS, and take each box's median depth.
 
     Args:
-        outs (list[np.ndarray]): 10 or 12 outputs in export order (box, cls, score_sum per P3/P4/P5, then
-            either one depth map or one distance map per level), NCHW.
+        outs (list[np.ndarray]): 10 or 12 outputs in export order (box, cls, score_sum per P3/P4/P5, then either one
+            depth map or one distance map per level), NCHW.
         metas (list[tuple]): (ratio, (left, top), (orig_h, orig_w)) per real image in the batch.
 
     Returns:
@@ -86,8 +89,8 @@ def postprocess(outs: list, metas: list, conf: float = 0.25, iou: float = 0.7, m
     if dist_maps is not None:
         dist_maps = [np.asarray(m, np.float32) for m in dist_maps]
         if np.asarray(outs[9]).dtype in (np.int8, np.uint8, np.int16):
-            _warn_if_quantized(outs)   # detdist: dist_p3/p4/p5, 已是米
-    depth = outs[9] if n_out < 12 else None           # 旧 detdepth: 单张深度图
+            _warn_if_quantized(outs)  # detdist: dist_p3/p4/p5, 已是米
+    depth = outs[9] if n_out < 12 else None  # 旧 detdepth: 单张深度图
     if dist_maps is not None:
         h, w = dist_maps[0].shape[-2] * STRIDES[0], dist_maps[0].shape[-1] * STRIDES[0]
     else:
@@ -110,7 +113,9 @@ def postprocess(outs: list, metas: list, conf: float = 0.25, iou: float = 0.7, m
             scores.append(m)
             classes.append(c)
         if not boxes:
-            results.append({"xyxy": np.zeros((0, 4)), "conf": np.zeros(0), "cls": np.zeros(0, int), "depth": np.zeros(0)})
+            results.append(
+                {"xyxy": np.zeros((0, 4)), "conf": np.zeros(0), "cls": np.zeros(0, int), "depth": np.zeros(0)}
+            )
             continue
         boxes, scores, classes = np.concatenate(boxes), np.concatenate(scores), np.concatenate(classes)
         off = boxes + classes[:, None] * 4096.0  # class-aware NMS by offsetting each class into its own region
@@ -130,10 +135,10 @@ def postprocess(outs: list, metas: list, conf: float = 0.25, iou: float = 0.7, m
 
 
 def box_dist_levels(dmap: list, xyxy: np.ndarray, size, near_pct: float = 0.0) -> float:
-    """Metric distance (metres) over the P3/P4/P5 anchors whose centres fall inside a letterbox box.
+    """Metric distance (meters) over the P3/P4/P5 anchors whose centers fall inside a letterbox box.
 
-    near_pct > 0: when the median reading is < 5 m, return that percentile of the
-    in-box anchors instead (reads slightly lower, matches the v2 training target).
+    near_pct > 0: when the median reading is < 5 m, return that percentile of the in-box anchors instead (reads slightly
+    lower, matches the v2 training target).
     """
     h, w = as_hw(size)
     x1, y1, x2, y2 = np.clip(xyxy, 0, [w, h, w, h])
@@ -236,6 +241,10 @@ if __name__ == "__main__":
     p.add_argument("--batch", type=int, default=0, help="override the model batch size (rknn)")
     p.add_argument("--imgsz", default="", help="override the input size (.rknn 读不到 shape): 640 或 高x宽，如 480x320")
     p.add_argument("--names", nargs="+", default=["person", "Fertilizer bag"])
-    p.add_argument("--near-pct", type=float, default=float(os.environ.get("NEAR_PCT", "0")),
-                   help="in-box anchor percentile when median < 5 m (0 = plain median); v2 推荐 20")
+    p.add_argument(
+        "--near-pct",
+        type=float,
+        default=float(os.environ.get("NEAR_PCT", "0")),
+        help="in-box anchor percentile when median < 5 m (0 = plain median); v2 推荐 20",
+    )
     main(p.parse_args())

@@ -236,8 +236,8 @@ fp16：182 框、mAP50 0.6976、MAE 1.531、ρ 0.593。
 # 1) 拷依赖（从旧工程，不改旧工程）
 mkdir -p ~/hzh_ws/detdist/{include,lib,models/dist_pf}
 cp -r ~/hzh_ws/yolo-det/include/rknpu2 ~/hzh_ws/detdist/include/
-cp    ~/hzh_ws/yolo-det/lib/librknnrt.so  ~/hzh_ws/detdist/lib/
-cp    ~/hzh_ws/yolo-det/models/dist_pf/*.rknn ~/hzh_ws/detdist/models/dist_pf/
+cp ~/hzh_ws/yolo-det/lib/librknnrt.so ~/hzh_ws/detdist/lib/
+cp ~/hzh_ws/yolo-det/models/dist_pf/*.rknn ~/hzh_ws/detdist/models/dist_pf/
 ln -sfn ~/hzh_ws/yolo-det/datasets ~/hzh_ws/detdist/datasets
 
 # 2) 6 列标签目录（距离指标用；val100 里有 14 张属于 train split，所以要合并）
