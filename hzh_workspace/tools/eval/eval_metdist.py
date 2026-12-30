@@ -4,6 +4,7 @@
 Outputs: <out>/images/*.jpg (box + cls conf + d=X.Xm, GT in label when matched),
 <out>/boxes.csv, <out>/summary.json (head vs labels_dist_cal GT).
 """
+
 import argparse
 import csv
 import json
@@ -17,7 +18,6 @@ import torch
 
 REPO = "/home/kang/workspace/projects/yolo-depth/ultralytics-depth"
 sys.path[:0] = [REPO + "/hzh_workspace/libs", REPO]
-import metdist  # noqa: E402  legacy detdist_v2 pickle aliases
 
 CANVAS = 640
 OWN_VIDEO = re.compile(r"^(?:[mn]_)?video\d+(_\d+min)?_frame_\d+$")
@@ -27,11 +27,10 @@ NAMES = {0: "person", 1: "bag"}
 def letterbox(im, size=CANVAS):
     h, w = im.shape[:2]
     r = min(size / w, size / h)
-    nw, nh = int(round(w * r)), int(round(h * r))
+    nw, nh = round(w * r), round(h * r)
     dw, dh = (size - nw) // 2, (size - nh) // 2
     out = cv2.resize(im, (nw, nh), interpolation=cv2.INTER_LINEAR)
-    out = cv2.copyMakeBorder(out, dh, size - nh - dh, dw, size - nw - dw,
-                             cv2.BORDER_CONSTANT, value=(114, 114, 114))
+    out = cv2.copyMakeBorder(out, dh, size - nh - dh, dw, size - nw - dw, cv2.BORDER_CONSTANT, value=(114, 114, 114))
     return out, r, dw, dh
 
 
@@ -78,12 +77,11 @@ def iou_xyxy(a, b):
     return inter / max(aa + bb - inter, 1e-9)
 
 
-def head_dist(dist_b, feats, bx, pct=50.0, near_pct=0.0, level_sel="none",
-              hyb_tall=170.0, hyb_mid=80.0, near_max=5.0):
+def head_dist(dist_b, feats, bx, pct=50.0, near_pct=0.0, level_sel="none", hyb_tall=170.0, hyb_mid=80.0, near_max=5.0):
     """Distance read inside a box.
 
-    level_sel="none": concat all P3/P4/P5 anchors (historical decode).
-    level_sel="hyb" : pick the pyramid level by box height on the 640 canvas
+    level_sel="none": concat all P3/P4/P5 anchors (historical decode). level_sel="hyb" : pick the pyramid level by box
+    height on the 640 canvas
         (>=hyb_tall -> P5, >=hyb_mid -> P4, else P3) and read that level only.
         Rationale: the distance tower is only supervised at the scale-matched
         level for each box, so the other levels are extrapolation.
@@ -91,10 +89,9 @@ def head_dist(dist_b, feats, bx, pct=50.0, near_pct=0.0, level_sel="none",
     per, off = [], 0
     for k, f in enumerate(feats):
         hh, ww = f.shape[2:]
-        st = 8 * (2 ** k)
+        st = 8 * (2**k)
         ys, xs = np.meshgrid((np.arange(hh) + 0.5) * st, (np.arange(ww) + 0.5) * st, indexing="ij")
-        v = dist_b[off:off + hh * ww][((xs >= bx[0]) & (xs <= bx[2]) &
-                                       (ys >= bx[1]) & (ys <= bx[3])).ravel()]
+        v = dist_b[off : off + hh * ww][((xs >= bx[0]) & (xs <= bx[2]) & (ys >= bx[1]) & (ys <= bx[3])).ravel()]
         per.append(v[np.isfinite(v) & (v > 0)])
         off += hh * ww
     if level_sel == "hyb":
@@ -124,12 +121,14 @@ def main():
     ap.add_argument("--conf", type=float, default=0.25)
     ap.add_argument("--logdepth", action="store_true", help="v2 head: exp(clamp(logits)) instead of sigmoid*15")
     ap.add_argument("--pct", type=float, default=50.0, help="in-box anchor percentile (50=median, <50 reads lower)")
-    ap.add_argument("--level-sel", choices=("none", "hyb"), default="none",
-                    help="hyb = read the scale-matched pyramid level only")
+    ap.add_argument(
+        "--level-sel", choices=("none", "hyb"), default="none", help="hyb = read the scale-matched pyramid level only"
+    )
     ap.add_argument("--hyb-tall", type=float, default=170.0, help="canvas height for P5 in --level-sel hyb")
     ap.add_argument("--hyb-mid", type=float, default=80.0, help="canvas height for P4 in --level-sel hyb")
-    ap.add_argument("--near-pct", type=float, default=0.0,
-                    help="if >0: use this percentile when the median reading <5m, else --pct")
+    ap.add_argument(
+        "--near-pct", type=float, default=0.0, help="if >0: use this percentile when the median reading <5m, else --pct"
+    )
     ap.add_argument("--batch", type=int, default=8)
     ap.add_argument("--limit", type=int, default=0)
     args = ap.parse_args()
@@ -138,8 +137,11 @@ def main():
     ck = torch.load(args.weights, map_location="cpu", weights_only=False)
     model = (ck.get("ema") or ck["model"]).float().to(dev).eval()
 
-    files = sorted(p for p in Path(args.images).iterdir()
-                   if p.suffix.lower() in {".jpg", ".jpeg", ".png", ".bmp"} and OWN_VIDEO.match(p.stem))
+    files = sorted(
+        p
+        for p in Path(args.images).iterdir()
+        if p.suffix.lower() in {".jpg", ".jpeg", ".png", ".bmp"} and OWN_VIDEO.match(p.stem)
+    )
     if args.limit:
         files = files[: args.limit]
     out = Path(args.out)
@@ -173,15 +175,18 @@ def main():
                 keep = nms(boxes, sc, 0.7)
                 boxes, sc, cls = boxes[keep], sc[keep], cls[keep]
             gts = read_gt(Path(args.labels) / (path.stem + ".txt"))
-            gt_boxes = [[(g[1] - g[3] / 2) * W, (g[2] - g[4] / 2) * H,
-                         (g[1] + g[3] / 2) * W, (g[2] + g[4] / 2) * H] for g in gts]
+            gt_boxes = [
+                [(g[1] - g[3] / 2) * W, (g[2] - g[4] / 2) * H, (g[1] + g[3] / 2) * W, (g[2] + g[4] / 2) * H]
+                for g in gts
+            ]
 
             im = im0.copy()
             used = [False] * len(gts)
             for i in range(sc.size):
                 bx = boxes[i]
-                d_m = head_dist(dist[b], o2m["feats"], bx, args.pct, args.near_pct,
-                                args.level_sel, args.hyb_tall, args.hyb_mid)
+                d_m = head_dist(
+                    dist[b], o2m["feats"], bx, args.pct, args.near_pct, args.level_sel, args.hyb_tall, args.hyb_mid
+                )
                 orig = [(bx[0] - dw) / r, (bx[1] - dh) / r, (bx[2] - dw) / r, (bx[3] - dh) / r]
                 best, bi = 0.5, -1
                 for gi, gb in enumerate(gt_boxes):
@@ -196,23 +201,25 @@ def main():
                     gt_m = gts[bi][5]
                     if np.isfinite(d_m):
                         matched.append((gt_m, d_m, float(bx[3] - bx[1])))
-                rows.append({
-                    "image": path.name, "cls": int(cls[i]), "conf": round(float(sc[i]), 4),
-                    "h_canvas": round(float(bx[3] - bx[1]), 1),
-                    "pred_m": round(d_m, 3) if np.isfinite(d_m) else "",
-                    "gt_cal_m": round(gt_m, 3) if gt_m is not None else "",
-                    "iou_with_gt": round(best, 3) if bi >= 0 else "",
-                })
+                rows.append(
+                    {
+                        "image": path.name,
+                        "cls": int(cls[i]),
+                        "conf": round(float(sc[i]), 4),
+                        "h_canvas": round(float(bx[3] - bx[1]), 1),
+                        "pred_m": round(d_m, 3) if np.isfinite(d_m) else "",
+                        "gt_cal_m": round(gt_m, 3) if gt_m is not None else "",
+                        "iou_with_gt": round(best, 3) if bi >= 0 else "",
+                    }
+                )
                 col = (0, 165, 255)
                 x1, y1, x2, y2 = [int(v) for v in orig]
                 cv2.rectangle(im, (x1, y1), (x2, y2), col, 3)
                 label = f"{NAMES.get(int(cls[i]), '?')} {sc[i]:.2f} d={d_m:.1f}m"
                 if gt_m is not None:
                     label += f" (gt {gt_m:.1f})"
-                cv2.putText(im, label, (x1, max(y1 - 8, 24)), cv2.FONT_HERSHEY_SIMPLEX,
-                            1.0, (0, 0, 0), 5, cv2.LINE_AA)
-                cv2.putText(im, label, (x1, max(y1 - 8, 24)), cv2.FONT_HERSHEY_SIMPLEX,
-                            1.0, col, 2, cv2.LINE_AA)
+                cv2.putText(im, label, (x1, max(y1 - 8, 24)), cv2.FONT_HERSHEY_SIMPLEX, 1.0, (0, 0, 0), 5, cv2.LINE_AA)
+                cv2.putText(im, label, (x1, max(y1 - 8, 24)), cv2.FONT_HERSHEY_SIMPLEX, 1.0, col, 2, cv2.LINE_AA)
             cv2.imwrite(str(out / "images" / f"{path.stem}.jpg"), im, [cv2.IMWRITE_JPEG_QUALITY, 88])
         buf_im.clear()
         buf_meta.clear()
@@ -236,16 +243,22 @@ def main():
         w.writeheader()
         w.writerows(rows)
 
-    summary = {"weights": args.weights, "labels": args.labels, "images": len(files),
-               "detections": len(rows), "matched": len(matched)}
+    summary = {
+        "weights": args.weights,
+        "labels": args.labels,
+        "images": len(files),
+        "detections": len(rows),
+        "matched": len(matched),
+    }
     if matched:
         gt = np.array([m[0] for m in matched])
         pd = np.array([m[1] for m in matched])
         err = pd - gt
         rg = np.argsort(np.argsort(gt)).astype(float)
         rp = np.argsort(np.argsort(pd)).astype(float)
-        rg -= rg.mean(); rp -= rp.mean()
-        rho = float((rg * rp).sum() / max(np.sqrt((rg ** 2).sum() * (rp ** 2).sum()), 1e-9))
+        rg -= rg.mean()
+        rp -= rp.mean()
+        rho = float((rg * rp).sum() / max(np.sqrt((rg**2).sum() * (rp**2).sum()), 1e-9))
         buckets = {}
         for lo, hi in [(0, 5), (5, 10), (10, 15)]:
             s = (gt >= lo) & (gt < hi if hi < 15 else gt <= hi)
@@ -259,8 +272,9 @@ def main():
         inv = 1.0 / np.maximum(hh, 1.0)
         ri = np.argsort(np.argsort(inv)).astype(float)
         rp2 = np.argsort(np.argsort(pd)).astype(float)
-        ri -= ri.mean(); rp2 -= rp2.mean()
-        rho_h = float((ri * rp2).sum() / max(np.sqrt((ri ** 2).sum() * (rp2 ** 2).sum()), 1e-9))
+        ri -= ri.mean()
+        rp2 -= rp2.mean()
+        rho_h = float((ri * rp2).sum() / max(np.sqrt((ri**2).sum() * (rp2**2).sum()), 1e-9))
         hbuckets = {}
         for lo, hi in [(0, 40), (40, 80), (80, 160), (160, 320), (320, 640)]:
             s = (hh >= lo) & (hh < hi)
@@ -269,16 +283,20 @@ def main():
                 "gt_median": round(float(np.median(gt[s])), 2) if s.any() else None,
                 "pred_median": round(float(np.median(pd[s])), 2) if s.any() else None,
             }
-        summary.update({
-            "mae": round(float(np.mean(np.abs(err))), 3),
-            "bias_median": round(float(np.median(err)), 3),
-            "median_abs_err": round(float(np.median(np.abs(err))), 3),
-            "rho": round(rho, 4),
-            "rho_pred_vs_inv_height": round(rho_h, 4),
-            "height_buckets": hbuckets,
-            "recall_vs_gt": round(len(matched) / max(sum(len(read_gt(Path(args.labels) / (p.stem + ".txt"))) for p in files), 1), 4),
-            "buckets": buckets,
-        })
+        summary.update(
+            {
+                "mae": round(float(np.mean(np.abs(err))), 3),
+                "bias_median": round(float(np.median(err)), 3),
+                "median_abs_err": round(float(np.median(np.abs(err))), 3),
+                "rho": round(rho, 4),
+                "rho_pred_vs_inv_height": round(rho_h, 4),
+                "height_buckets": hbuckets,
+                "recall_vs_gt": round(
+                    len(matched) / max(sum(len(read_gt(Path(args.labels) / (p.stem + ".txt"))) for p in files), 1), 4
+                ),
+                "buckets": buckets,
+            }
+        )
     (out / "summary.json").write_text(json.dumps(summary, indent=2))
     print(json.dumps(summary, indent=2))
 
